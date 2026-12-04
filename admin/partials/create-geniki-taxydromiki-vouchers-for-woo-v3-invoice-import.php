@@ -185,7 +185,7 @@ $gt_last_invoice_log   = get_option( 'gtvfw_invoice_last_log' );
 					<p style="margin: 0; font-size: 13px;">
 						<strong><?php esc_html_e( 'Τι υπολογίζεται αυτόματα:', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ); ?></strong>
 						<ul style="margin: 5px 0 0 18px; font-size: 13px; list-style-type: disc;">
-							<li><strong><?php esc_html_e( 'Καθαρό Κόστος Courier:', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ); ?></strong> <?php esc_html_e( 'Στήλη ΣΥΝΟΛ.ΑΞΙΑ (άνευ ΦΠΑ).', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ); ?></li>
+							<li><strong><?php esc_html_e( 'Καθαρό Κόστος Courier:', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ); ?></strong> <?php esc_html_e( 'Στήλη ΣΥΝΟΛ.ΑΞΙΑ συν τον Επίναυλο Καυσίμων (στήλη ΕΠΙΝΑΥΛΟΣ, άνευ ΦΠΑ).', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ); ?></li>
 							<li><strong><?php esc_html_e( 'Πρόσθετες Υπηρεσίες:', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ); ?></strong> <?php esc_html_e( 'ΑΜ (Αντικαταβολή), ΖΒ (Ζώνη Β), ΔΠ (Δυσπρόσιτα), Β2 (Επιπλέον Βάρος), ΔΧ (Δυσπρόσιτα Χωρίς Χρέωση).', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ); ?></li>
 							<li><strong><?php esc_html_e( 'Σύγκριση Κέρδους / Ζημίας (P&L):', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ); ?></strong> <?php esc_html_e( 'Σύγκριση της συνολικής χρέωσης του πελάτη (Μεταφορικά + Αντικαταβολή) έναντι του κόστους της Γενικής Ταχυδρομικής.', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ); ?></li>
 							<li><strong><?php esc_html_e( 'Ενημέρωση Παραγγελίας:', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ); ?></strong> <?php esc_html_e( 'Καταχώρηση order metadata και αυτόματης σημείωσης ελέγχου κόστους.', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ); ?></li>
@@ -414,7 +414,14 @@ $gt_last_invoice_log   = get_option( 'gtvfw_invoice_last_log' );
 							</td>
 							<td>
 								<strong><?php echo esc_html( number_format( (float) $gt_r['total_cost'], 2, ',', '.' ) ); ?> €</strong>
-								<span style="color: #666; font-size: 11px;">(Αξία Μεταφ.: <?php echo esc_html( number_format( (float) $gt_r['base_cost'], 2, ',', '.' ) ); ?>€)</span>
+								<span style="color: #666; font-size: 11px;">(<?php esc_html_e( 'Αξία Μεταφ.:', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ); ?> <?php echo esc_html( number_format( (float) $gt_r['base_cost'], 2, ',', '.' ) ); ?>€)</span>
+								<?php if ( ! empty( $gt_r['fuel_surcharge_rate'] ) && (float) $gt_r['fuel_surcharge_rate'] > 0 ) : ?>
+									<div style="margin-top: 3px;">
+										<span style="display: inline-block; padding: 1px 5px; font-size: 10px; border-radius: 3px; background: #fff3cd; color: #856404; font-weight: 600;" title="<?php echo esc_attr( sprintf( __( 'Επίναυλος Καυσίμων: +%1$s%% (+%2$s €)', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ), number_format( (float) $gt_r['fuel_surcharge_rate'], 2, ',', '.' ), number_format( (float) $gt_r['fuel_surcharge_cost'], 2, ',', '.' ) ) ); ?>">
+											<?php echo esc_html( sprintf( 'Επίναυλος +%s%% (+%s€)', number_format( (float) $gt_r['fuel_surcharge_rate'], 2, ',', '.' ), number_format( (float) $gt_r['fuel_surcharge_cost'], 2, ',', '.' ) ) ); ?>
+										</span>
+									</div>
+								<?php endif; ?>
 								<?php if ( ! empty( $gt_r['extra_services'] ) ) : ?>
 									<div style="margin-top: 3px;">
 										<?php foreach ( $gt_r['extra_services'] as $gt_code => $gt_amt ) : ?>
@@ -441,13 +448,17 @@ $gt_last_invoice_log   = get_option( 'gtvfw_invoice_last_log' );
 							<td>
 								<?php if ( ! empty( $gt_r['order_id'] ) ) : ?>
 									<strong><?php echo esc_html( number_format( (float) $gt_r['client_total_charged'], 2, ',', '.' ) ); ?> €</strong>
-									<br>
-									<span style="color: #666; font-size: 11px;">
-										(Μεταφ: <?php echo esc_html( number_format( (float) $gt_r['client_shipping_net'], 2, ',', '.' ) ); ?>€
-										<?php if ( (float) $gt_r['client_cod_fee'] > 0 ) : ?>
-											+ Α/Κ: <?php echo esc_html( number_format( (float) $gt_r['client_cod_fee'], 2, ',', '.' ) ); ?>€
-										<?php endif; ?>)
-									</span>
+									<?php if ( ! empty( $gt_r['is_refunded'] ) ) : ?>
+										<br><span style="color: #c62828; font-size: 10px; font-weight: 600;">(<?php esc_html_e( 'Επιστροφή χρημάτων', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ); ?>)</span>
+									<?php else : ?>
+										<br>
+										<span style="color: #666; font-size: 11px;">
+											(Μεταφ: <?php echo esc_html( number_format( (float) $gt_r['client_shipping_net'], 2, ',', '.' ) ); ?>€
+											<?php if ( (float) $gt_r['client_cod_fee'] > 0 ) : ?>
+												+ Α/Κ: <?php echo esc_html( number_format( (float) $gt_r['client_cod_fee'], 2, ',', '.' ) ); ?>€
+											<?php endif; ?>)
+										</span>
+									<?php endif; ?>
 								<?php else : ?>
 									<span style="color: #999;">-</span>
 								<?php endif; ?>

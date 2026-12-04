@@ -18,6 +18,7 @@ class GT_API {
 	private $username;
 	private $appkey;
 	private $sel_methods=array();
+	private string $pdf_format = 'Flyer';
 
 	/**
 	 * The constructor reads the plugin settings from database and stores them to
@@ -32,6 +33,9 @@ class GT_API {
 		$this->password=$settings['gt_password'];
 		$this->appkey=$settings['gt_appkey'];
 		$this->sel_methods=$settings['gt_methods'];
+		$allowed_pdf_formats = array( 'Flyer', 'Sticker' );
+		$saved_pdf_format    = ( is_array( $settings ) && isset( $settings['gt_pdf_format'] ) ) ? $settings['gt_pdf_format'] : 'Flyer';
+		$this->pdf_format    = in_array( $saved_pdf_format, $allowed_pdf_formats, true ) ? $saved_pdf_format : 'Flyer';
 		$this->service_url=($this->is_test==1) ? "https://testvoucher.taxydromiki.gr/JobServicesV2.asmx" :  "https://voucher.taxydromiki.gr/JobServicesV2.asmx" ;
 	}
 
@@ -87,9 +91,9 @@ class GT_API {
 	 *
 	 * @return string with URL
 	 */
- 	public function get_voucher_url( $voucher ){
-		return $this->service_url . "/GetVouchersPdf?authKey=". urlencode( $this->gt_auth() )."&voucherNumbers=".$voucher."&Format=Flyer&extraInfoFormat=None";
- 	}
+	public function get_voucher_url( $voucher ) {
+		return $this->service_url . '/GetVouchersPdf?authKey=' . urlencode( $this->gt_auth() ) . '&voucherNumbers=' . urlencode( (string) $voucher ) . '&Format=' . urlencode( $this->pdf_format ) . '&extraInfoFormat=None';
+	}
 
 	/**
 	 * Get shipping status of the given voucher number

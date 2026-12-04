@@ -287,7 +287,7 @@ class Create_Geniki_Taxydromiki_Vouchers_For_Woo_V3_Admin {
          	'subtype'   => 'checkbox',
          	'id'    => 'gt_testmode',
          	'name'      => 'gtvfw_settings',
-         	'required' => 'true',
+         	'required' => false,
          	'get_options_list' => '',
          	'value_type'=>'normal',
          	'wp_data' => 'option',
@@ -335,20 +335,54 @@ class Create_Geniki_Taxydromiki_Vouchers_For_Woo_V3_Admin {
 			$args
 		);
 
+		// 6.option: PDF Format (Flyer or Sticker)
+		unset( $args );
+		$args = array(
+			'type'             => 'input',
+			'subtype'          => 'select',
+			'id'               => 'gt_pdf_format',
+			'name'             => 'gtvfw_settings',
+			'required'         => 'true',
+			'get_options_list' => array(
+				'Flyer'   => 'Flyer',
+				'Sticker' => 'Sticker',
+			),
+			'value_type'       => 'normal',
+			'wp_data'          => 'option',
+			'default'          => 'Flyer',
+		);
+
+		add_settings_field(
+			'gt_pdf_format',
+			__( 'ΓΤ Μορφή Εκτύπωσης PDF', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ),
+			array( $this, 'gtvfw_setting_callback_render_function' ),
+			'gtvfw_settings',
+			'gtvfw_settings_section',
+			$args
+		);
+
  	// Register our setting so that $_POST handling is done for us and
  	// our callback function just has to echo the <input>
  	// register_setting( string $option_group, string $option_name, array $args = array() )
-		register_setting( 'gtvfw_settings', 'gtvfw_settings', 
-						 array(
-        'sanitize_callback' => function ($input) {
-            // Ensure "gt_testmode" is always set
-            if (!isset($input['gt_testmode'])) {
-                $input['gt_testmode'] = '0';
-            }
-            return $input;
-        }
-    )
-						);
+		register_setting(
+			'gtvfw_settings',
+			'gtvfw_settings',
+			array(
+				'sanitize_callback' => function ( $input ) {
+					if ( ! is_array( $input ) ) {
+						$input = array();
+					}
+					// Ensure "gt_testmode" is always set
+					if ( ! isset( $input['gt_testmode'] ) ) {
+						$input['gt_testmode'] = '0';
+					}
+					$allowed_pdf_formats    = array( 'Flyer', 'Sticker' );
+					$pdf_format             = isset( $input['gt_pdf_format'] ) ? sanitize_text_field( $input['gt_pdf_format'] ) : 'Flyer';
+					$input['gt_pdf_format'] = in_array( $pdf_format, $allowed_pdf_formats, true ) ? $pdf_format : 'Flyer';
+					return $input;
+				},
+			)
+		);
 
 	}
 
@@ -381,9 +415,8 @@ class Create_Geniki_Taxydromiki_Vouchers_For_Woo_V3_Admin {
 			$array_element=$args['name'].'['.$args['id'].']';
 			if($args['wp_data'] == 'option')
 			{
-//				$wp_data_value =get_option($args['name'])[$args['id']] ;
-				$wp_data_value = is_array(get_option($args['name'])) ? get_option($args['name'])[$args['id']] : '';
-
+				$option_values = get_option( $args['name'] );
+				$wp_data_value = ( is_array( $option_values ) && array_key_exists( $args['id'], $option_values ) ) ? $option_values[ $args['id'] ] : '';
 
 			} elseif($args['wp_data'] == 'post_meta'){
 				$wp_data_value = get_post_meta($args['post_id'], $args['name'], true );
@@ -393,7 +426,7 @@ class Create_Geniki_Taxydromiki_Vouchers_For_Woo_V3_Admin {
 
 				case 'input':
 				$value = ($args['value_type'] == 'serialized') ? serialize($wp_data_value) : $wp_data_value;
-				if ( 'checkbox' !== $args['subtype'] && 'multiselect' !== $args['subtype'] ) {
+				if ( 'checkbox' !== $args['subtype'] && 'multiselect' !== $args['subtype'] && 'select' !== $args['subtype'] ) {
 					$prependStart = ( isset( $args['prepend_value'] ) ) ? '<div class="input-prepend"> <span class="add-on">' . esc_html( $args['prepend_value'] ) . '</span>' : '';
 					$prependEnd   = ( isset( $args['prepend_value'] ) ) ? '</div>' : '';
 
@@ -415,6 +448,26 @@ class Create_Geniki_Taxydromiki_Vouchers_For_Woo_V3_Admin {
 					?>
 					<input type="checkbox" id="<?php echo esc_attr( $args['id'] ); ?>"<?php echo ! empty( $args['required'] ) ? ' required="required"' : ''; ?> name="<?php echo esc_attr( $array_element ); ?>" size="40" value="1" <?php checked( (bool) $value ); ?> />
 					<?php
+				} elseif ( 'select' === $args['subtype'] ) {
+					$selected_value = ( '' !== $wp_data_value ) ? (string) $wp_data_value : ( isset( $args['default'] ) ? (string) $args['default'] : '' );
+					printf(
+						'<select style="width:280px" id="%1$s" name="%2$s"%3$s>',
+						esc_attr( $args['id'] ),
+						esc_attr( $array_element ),
+						! empty( $args['required'] ) ? ' required="required"' : ''
+					);
+					if ( ! empty( $args['get_options_list'] ) && is_array( $args['get_options_list'] ) ) {
+						foreach ( $args['get_options_list'] as $option_value => $option_label ) {
+							$val = is_int( $option_value ) ? $option_label : $option_value;
+							printf(
+								'<option value="%1$s" %2$s>%3$s</option>',
+								esc_attr( $val ),
+								selected( $selected_value, (string) $val, false ),
+								esc_html( $option_label )
+							);
+						}
+					}
+					echo '</select>';
 				} else { // multiselect
 					$wp_data_value = is_array( $wp_data_value ) ? $wp_data_value : array();
 					printf(
@@ -502,37 +555,40 @@ class Create_Geniki_Taxydromiki_Vouchers_For_Woo_V3_Admin {
 			}
 
 			if ( $order && '' !== $order->get_meta( 'gt_courier_shipping_cost' ) ) {
-				$courier_cost = (float) $order->get_meta( 'gt_courier_shipping_cost' );
-				$client_ship  = (float) $order->get_shipping_total();
-				$client_cod   = 0.0;
-				foreach ( $order->get_fees() as $fee ) {
-					$fee_name = mb_strtolower( $fee->get_name(), 'UTF-8' );
-					if ( strpos( $fee_name, 'αντικαταβολ' ) !== false || strpos( $fee_name, 'cod' ) !== false ) {
-						$client_cod += (float) $fee->get_total();
-					}
-				}
-				$client_total = $client_ship + $client_cod;
-				$diff         = $client_total - $courier_cost;
-				$is_profit    = ( $diff >= 0 );
-				$diff_sign    = $is_profit ? '+' : '';
+				$courier_cost    = (float) $order->get_meta( 'gt_courier_shipping_cost' );
+				$fuel_rate       = (float) $order->get_meta( 'gt_courier_fuel_surcharge_rate' );
+				$fuel_cost       = (float) $order->get_meta( 'gt_courier_fuel_surcharge_cost' );
+				$client_finances = GT_Invoice_Importer::calculate_order_client_charged( $order );
+				$client_ship     = $client_finances['client_shipping_net'];
+				$client_cod      = $client_finances['client_cod_fee'];
+				$client_total    = $client_finances['client_total_charged'];
+				$is_refunded     = $client_finances['is_refunded'];
+				$diff            = $client_total - $courier_cost;
+				$is_profit       = ( $diff >= 0 );
+				$diff_sign       = $is_profit ? '+' : '';
 
 				$bg_color     = $is_profit ? '#e8f5e9' : '#ffebee';
 				$text_color   = $is_profit ? '#2e7d32' : '#c62828';
 				$border_color = $is_profit ? '#a5d6a7' : '#ef9a9a';
 
+				$fuel_info   = ( $fuel_rate > 0 ) ? sprintf( ' (με επίναυλο +%s%%: +%s€)', number_format( $fuel_rate, 2, ',', '.' ), number_format( $fuel_cost, 2, ',', '.' ) ) : '';
+				$refund_info = $is_refunded ? ' [' . __( 'Επιστροφή / Refunded', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ) . ']' : '';
+
 				$tooltip = sprintf(
-					/* translators: 1: courier cost, 2: client total, 3: client shipping, 4: client COD, 5: sign (+/-), 6: difference */
-					__( 'Τιμολόγιο ΓΤ: %1$s€ | Χρέωση Πελάτη: %2$s€ (Μεταφορικά: %3$s€ + Α/Κ: %4$s€) | Διαφορά: %5$s%6$s€', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ),
+					/* translators: 1: courier cost, 2: fuel info, 3: client total, 4: client shipping, 5: client COD, 6: sign (+/-), 7: difference, 8: refund info */
+					__( 'Τιμολόγιο ΓΤ: %1$s€%2$s | Χρέωση Πελάτη: %3$s€%8$s (Μεταφορικά: %4$s€ + Α/Κ: %5$s€) | Διαφορά: %6$s%7$s€', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ),
 					number_format( $courier_cost, 2, ',', '.' ),
+					$fuel_info,
 					number_format( $client_total, 2, ',', '.' ),
 					number_format( $client_ship, 2, ',', '.' ),
 					number_format( $client_cod, 2, ',', '.' ),
 					$diff_sign,
-					number_format( $diff, 2, ',', '.' )
+					number_format( $diff, 2, ',', '.' ),
+					$refund_info
 				);
 
 				echo '<div style="margin-top:4px;"><span style="display:inline-block; padding:2px 6px; font-size:11px; font-weight:600; background:' . esc_attr( $bg_color ) . '; color:' . esc_attr( $text_color ) . '; border:1px solid ' . esc_attr( $border_color ) . '; border-radius:3px;" title="' . esc_attr( $tooltip ) . '">';
-				echo esc_html( sprintf( 'Κόστος ΓΤ: %s€ (%s%s€)', number_format( $courier_cost, 2, ',', '.' ), $diff_sign, number_format( $diff, 2, ',', '.' ) ) );
+				echo esc_html( sprintf( 'Κόστος ΓΤ: %s€ (%s%s€)%s', number_format( $courier_cost, 2, ',', '.' ), $diff_sign, number_format( $diff, 2, ',', '.' ), $is_refunded ? ' [Επιστροφή]' : '' ) );
 				echo '</span></div>';
 			}
     	}	
@@ -622,24 +678,23 @@ class Create_Geniki_Taxydromiki_Vouchers_For_Woo_V3_Admin {
 			if ( '' !== $courier_shipping_cost ) {
 				$courier_cost   = (float) $courier_shipping_cost;
 				$base_cost      = (float) $order->get_meta( 'gt_courier_base_cost' );
+				$subtotal_cost  = (float) $order->get_meta( 'gt_courier_subtotal_cost' );
+				$fuel_rate      = (float) $order->get_meta( 'gt_courier_fuel_surcharge_rate' );
+				$fuel_cost      = (float) $order->get_meta( 'gt_courier_fuel_surcharge_cost' );
 				$cod_cost       = (float) $order->get_meta( 'gt_courier_cod_fee' );
 				$invoice_no     = $order->get_meta( 'gt_courier_invoice_no' );
 				$invoice_date   = $order->get_meta( 'gt_courier_invoice_date' );
 				$weight         = $order->get_meta( 'gt_courier_weight' );
 				$extra_services = (array) $order->get_meta( 'gt_courier_extra_services' );
 
-				$client_ship = (float) $order->get_shipping_total();
-				$client_cod  = 0.0;
-				foreach ( $order->get_fees() as $fee ) {
-					$fee_name = mb_strtolower( $fee->get_name(), 'UTF-8' );
-					if ( strpos( $fee_name, 'αντικαταβολ' ) !== false || strpos( $fee_name, 'cod' ) !== false ) {
-						$client_cod += (float) $fee->get_total();
-					}
-				}
-				$client_total = $client_ship + $client_cod;
-				$diff         = $client_total - $courier_cost;
-				$is_profit    = ( $diff >= 0 );
-				$diff_sign    = $is_profit ? '+' : '';
+				$client_finances = GT_Invoice_Importer::calculate_order_client_charged( $order );
+				$client_ship     = $client_finances['client_shipping_net'];
+				$client_cod      = $client_finances['client_cod_fee'];
+				$client_total    = $client_finances['client_total_charged'];
+				$is_refunded     = $client_finances['is_refunded'];
+				$diff            = $client_total - $courier_cost;
+				$is_profit       = ( $diff >= 0 );
+				$diff_sign       = $is_profit ? '+' : '';
 
 				$card_border = $is_profit ? '#28a745' : '#dc3545';
 				$diff_bg     = $is_profit ? '#d4edda' : '#f8d7da';
@@ -657,7 +712,9 @@ class Create_Geniki_Taxydromiki_Vouchers_For_Woo_V3_Admin {
 				echo '<tr>';
 				echo '<td style="padding:3px 0; color:#555;">' . esc_html__( 'Χρέωση Πελάτη (Καθαρή):', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ) . '</td>';
 				echo '<td style="padding:3px 0; text-align:right; font-weight:600;">' . esc_html( number_format( $client_total, 2, ',', '.' ) ) . ' €';
-				if ( $client_cod > 0 ) {
+				if ( $is_refunded ) {
+					echo ' <span style="font-weight:normal; font-size:11px; color:#c62828;">(' . esc_html__( 'Επιστροφή - 0,00€', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ) . ')</span>';
+				} elseif ( $client_cod > 0 ) {
 					echo ' <span style="font-weight:normal; font-size:11px; color:#777;">(Μεταφ: ' . esc_html( number_format( $client_ship, 2, ',', '.' ) ) . '€ + Α/Κ: ' . esc_html( number_format( $client_cod, 2, ',', '.' ) ) . '€)</span>';
 				}
 				echo '</td>';
@@ -669,6 +726,15 @@ class Create_Geniki_Taxydromiki_Vouchers_For_Woo_V3_Admin {
 				echo ' <span style="font-weight:normal; font-size:11px; color:#777;">(Αξία Μεταφ.: ' . esc_html( number_format( $base_cost, 2, ',', '.' ) ) . '€)</span>';
 				echo '</td>';
 				echo '</tr>';
+
+				if ( $fuel_rate > 0 ) {
+					echo '<tr>';
+					echo '<td style="padding:3px 0; color:#555;">' . esc_html__( 'Επίναυλος Καυσίμων:', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ) . '</td>';
+					echo '<td style="padding:3px 0; text-align:right; font-weight:600;">+' . esc_html( number_format( $fuel_cost, 2, ',', '.' ) ) . ' €';
+					echo ' <span style="font-weight:normal; font-size:11px; color:#777;">(+' . esc_html( number_format( $fuel_rate, 2, ',', '.' ) ) . '%)</span>';
+					echo '</td>';
+					echo '</tr>';
+				}
 
 				if ( ! empty( $extra_services ) ) {
 					echo '<tr>';
@@ -703,10 +769,16 @@ class Create_Geniki_Taxydromiki_Vouchers_For_Woo_V3_Admin {
 
 				echo '</table>';
 
+				$diff_status_text = $is_profit
+					? esc_html__( 'Κέρδος / Κάλυψη', 'create-geniki-taxydromiki-vouchers-for-woo-v3' )
+					: ( $is_refunded
+						? esc_html__( 'Πλήρης Ζημία (Επιστροφή Παραγγελίας/Μεταφορικών)', 'create-geniki-taxydromiki-vouchers-for-woo-v3' )
+						: esc_html__( 'Επιπλέον Κόστος Καταστήματος', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ) );
+
 				echo '<div style="padding:6px 10px; background:' . esc_attr( $diff_bg ) . '; color:' . esc_attr( $diff_fg ) . '; border-radius:3px; font-weight:600; text-align:center;">';
 				echo esc_html__( 'Διαφορά Μεταφορικών: ', 'create-geniki-taxydromiki-vouchers-for-woo-v3' );
 				echo esc_html( $diff_sign . number_format( $diff, 2, ',', '.' ) . ' €' );
-				echo ' (' . ( $is_profit ? esc_html__( 'Κέρδος / Κάλυψη', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ) : esc_html__( 'Επιπλέον Κόστος Καταστήματος', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ) ) . ')';
+				echo ' (' . $diff_status_text . ')';
 				echo '</div>';
 
 				echo '</div>';
@@ -972,7 +1044,7 @@ class Create_Geniki_Taxydromiki_Vouchers_For_Woo_V3_Admin {
 		}
 
 		$snippet = substr( $raw_content, 0, 500 );
-		if ( strpos( $snippet, 'ΣΥΝΟΛ.ΑΞΙΑ' ) !== false || strpos( $snippet, 'ΠΡΟΣΘ.1' ) !== false || strpos( $snippet, 'ΒΑΣΙΚΗ ΧΡΕΩΣΗ' ) !== false || strpos( $snippet, 'ΑΡ.ΤΙΜΟΛ' ) !== false ) {
+		if ( strpos( $snippet, 'ΣΥΝΟΛ.ΑΞΙΑ' ) !== false || strpos( $snippet, 'ΠΡΟΣΘ.1' ) !== false || strpos( $snippet, 'ΒΑΣΙΚΗ ΧΡΕΩΣΗ' ) !== false || strpos( $snippet, 'ΑΡ.ΤΙΜΟΛ' ) !== false || strpos( $snippet, 'ΕΠΙΝΑΥΛΟΣ' ) !== false ) {
 			$is_invoice = true;
 		}
 

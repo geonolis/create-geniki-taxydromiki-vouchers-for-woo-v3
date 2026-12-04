@@ -102,52 +102,76 @@ class GT_Invoice_Importer {
 
 		// Identify column indices
 		$col_map = array(
-			'series'        => 0,
-			'invoice_no'    => 1,
-			'voucher'       => 2,
-			'ship_date'     => 3,
-			'destination'   => 7,
-			'recipient'     => 10,
-			'parcels'       => 11,
-			'weight'        => 12,
-			'base_cost'     => 13,
-			'extra1_code'   => 14,
-			'extra1_cost'   => 15,
-			'extra2_code'   => 16,
-			'extra2_cost'   => 17,
-			'extra3_code'   => 18,
-			'extra3_cost'   => 19,
-			'extra4_code'   => 20,
-			'extra4_cost'   => 21,
-			'extra5_code'   => 22,
-			'extra5_cost'   => 23,
-			'total_cost'    => 24,
-			'invoice_date'  => 25,
-			'delivery_date' => 26,
-			'order_ref'     => count( $header ) - 1,
+			'series'         => 0,
+			'invoice_no'     => 1,
+			'voucher'        => 2,
+			'ship_date'      => 3,
+			'destination'    => 7,
+			'recipient'      => 10,
+			'parcels'        => 11,
+			'weight'         => 12,
+			'base_cost'      => 13,
+			'extra1_code'    => 14,
+			'extra1_cost'    => 15,
+			'extra2_code'    => 16,
+			'extra2_cost'    => 17,
+			'extra3_code'    => 18,
+			'extra3_cost'    => 19,
+			'extra4_code'    => 20,
+			'extra4_cost'    => 21,
+			'extra5_code'    => 22,
+			'extra5_cost'    => 23,
+			'total_cost'     => 24,
+			'invoice_date'   => 25,
+			'delivery_date'  => 26,
+			'order_ref'      => null,
+			'fuel_surcharge' => null,
 		);
 
 		// Header name auto-detection
 		foreach ( $header as $idx => $col_name ) {
 			$clean = mb_strtolower( preg_replace( '/[\s\._\-]/u', '', $col_name ), 'UTF-8' );
-			if ( strpos( $clean, 'αραποστολης' ) !== false || strpos( $clean, 'voucher' ) !== false || strpos( $clean, 'αποδεικτικο' ) !== false ) {
+			$unaccented = str_replace(
+				array( 'ά', 'έ', 'ή', 'ί', 'ό', 'ύ', 'ώ', 'ϊ', 'ϋ', 'ΐ', 'ΰ' ),
+				array( 'α', 'ε', 'η', 'ι', 'ο', 'υ', 'ω', 'ι', 'υ', 'ι', 'υ' ),
+				$clean
+			);
+
+			if ( strpos( $unaccented, 'αραποστολης' ) !== false || strpos( $unaccented, 'voucher' ) !== false || strpos( $unaccented, 'αποδεικτικο' ) !== false ) {
 				$col_map['voucher'] = $idx;
-			} elseif ( strpos( $clean, 'αρτιμολ' ) !== false ) {
+			} elseif ( strpos( $unaccented, 'αρτιμολ' ) !== false ) {
 				$col_map['invoice_no'] = $idx;
-			} elseif ( strpos( $clean, 'σειρα' ) !== false ) {
+			} elseif ( strpos( $unaccented, 'σειρα' ) !== false ) {
 				$col_map['series'] = $idx;
-			} elseif ( strpos( $clean, 'συνολαξια' ) !== false || strpos( $clean, 'συνολο' ) !== false ) {
+			} elseif ( strpos( $unaccented, 'συνολαξια' ) !== false || strpos( $unaccented, 'συνολο' ) !== false ) {
 				$col_map['total_cost'] = $idx;
-			} elseif ( strpos( $clean, 'βασικηχρεωση' ) !== false ) {
+			} elseif ( strpos( $unaccented, 'βασικηχρεωση' ) !== false ) {
 				$col_map['base_cost'] = $idx;
-			} elseif ( strpos( $clean, 'βαρος' ) !== false ) {
+			} elseif ( strpos( $unaccented, 'βαρος' ) !== false ) {
 				$col_map['weight'] = $idx;
-			} elseif ( strpos( $clean, 'ημνιαπαραδοσης' ) !== false ) {
+			} elseif ( strpos( $unaccented, 'ημνιαπαραδοσης' ) !== false ) {
 				$col_map['delivery_date'] = $idx;
-			} elseif ( strpos( $clean, 'ημνιατιμολ' ) !== false ) {
+			} elseif ( strpos( $unaccented, 'ημνιατιμολ' ) !== false ) {
 				$col_map['invoice_date'] = $idx;
-			} elseif ( strpos( $clean, 'αναγνωριστικο' ) !== false || strpos( $clean, 'παρατηρησεις' ) !== false ) {
+			} elseif ( strpos( $unaccented, 'επιναυλ' ) !== false || strpos( $unaccented, 'epinavl' ) !== false || strpos( $unaccented, 'fuel' ) !== false || strpos( $unaccented, 'καυσιμ' ) !== false ) {
+				$col_map['fuel_surcharge'] = $idx;
+			} elseif ( strpos( $unaccented, 'αναγνωριστικο' ) !== false || strpos( $unaccented, 'παρατηρησεις' ) !== false || strpos( $unaccented, 'order' ) !== false ) {
 				$col_map['order_ref'] = $idx;
+			}
+		}
+
+		// Fallback for fuel surcharge: check if index 32 exists (33 columns layout)
+		if ( null === $col_map['fuel_surcharge'] && count( $header ) >= 33 ) {
+			$col_map['fuel_surcharge'] = 32;
+		}
+
+		// Fallback for order_ref if not detected by name: choose the last non-fuel column
+		if ( null === $col_map['order_ref'] ) {
+			for ( $c = count( $header ) - 1; $c >= 25; $c-- ) {
+				if ( $c !== $col_map['fuel_surcharge'] ) {
+					$col_map['order_ref'] = $c;
+					break;
+				}
 			}
 		}
 
@@ -168,17 +192,42 @@ class GT_Invoice_Importer {
 				continue;
 			}
 
-			$order_ref_raw = isset( $cols[ $col_map['order_ref'] ] ) ? trim( $cols[ $col_map['order_ref'] ] ) : '';
-			if ( empty( $order_ref_raw ) && isset( $cols[ count( $cols ) - 1 ] ) ) {
-				$order_ref_raw = trim( $cols[ count( $cols ) - 1 ] );
+			$order_ref_raw = ( null !== $col_map['order_ref'] && isset( $cols[ $col_map['order_ref'] ] ) ) ? trim( $cols[ $col_map['order_ref'] ] ) : '';
+			if ( empty( $order_ref_raw ) ) {
+				// Search backwards for a non-empty order reference, ignoring fuel surcharge
+				for ( $c = count( $cols ) - 1; $c >= 27; $c-- ) {
+					if ( $c === $col_map['fuel_surcharge'] ) {
+						continue;
+					}
+					$val = trim( $cols[ $c ] ?? '' );
+					if ( ! empty( $val ) ) {
+						$order_ref_raw = $val;
+						break;
+					}
+				}
 			}
 
-			// Parse base cost & total cost
+			// Parse base cost & subtotal cost (ΣΥΝΟΛ.ΑΞΙΑ)
 			$base_cost_raw  = isset( $cols[ $col_map['base_cost'] ] ) ? $cols[ $col_map['base_cost'] ] : '0';
-			$total_cost_raw = isset( $cols[ $col_map['total_cost'] ] ) ? $cols[ $col_map['total_cost'] ] : '0';
+			$subtotal_raw   = isset( $cols[ $col_map['total_cost'] ] ) ? $cols[ $col_map['total_cost'] ] : '0';
 			$base_cost      = self::parse_amount( $base_cost_raw );
-			$total_cost     = self::parse_amount( $total_cost_raw );
+			$subtotal_cost  = self::parse_amount( $subtotal_raw );
 			$weight         = isset( $cols[ $col_map['weight'] ] ) ? self::parse_amount( $cols[ $col_map['weight'] ] ) : 0.0;
+
+			// Parse dynamic fuel surcharge percentage (ΕΠΙΝΑΥΛΟΣ)
+			$fuel_rate = 0.0;
+			if ( null !== $col_map['fuel_surcharge'] && isset( $cols[ $col_map['fuel_surcharge'] ] ) ) {
+				$fuel_rate = self::parse_amount( $cols[ $col_map['fuel_surcharge'] ] );
+			}
+
+			// Calculate fuel surcharge cost and final total cost (pre-VAT)
+			$fuel_cost = 0.0;
+			if ( $fuel_rate > 0 ) {
+				$fuel_cost  = round( $subtotal_cost * ( $fuel_rate / 100.0 ), 4 );
+				$total_cost = round( $subtotal_cost + $fuel_cost, 4 );
+			} else {
+				$total_cost = $subtotal_cost;
+			}
 
 			// Parse extra services (AM, ZB, DP, B2, DX, etc.)
 			$extra_services = array();
@@ -209,26 +258,90 @@ class GT_Invoice_Importer {
 			$full_invoice   = trim( $series_val . ' ' . $invoice_no_val );
 
 			$records[] = array(
-				'row_num'        => $i + 1,
-				'series'         => $series_val,
-				'invoice_no'     => $invoice_no_val,
-				'full_invoice'   => $full_invoice,
-				'voucher'        => $voucher_val,
-				'order_ref'      => $order_ref_raw,
-				'ship_date'      => isset( $cols[ $col_map['ship_date'] ] ) ? trim( $cols[ $col_map['ship_date'] ] ) : '',
-				'destination'    => isset( $cols[ $col_map['destination'] ] ) ? trim( $cols[ $col_map['destination'] ] ) : '',
-				'recipient'      => isset( $cols[ $col_map['recipient'] ] ) ? trim( $cols[ $col_map['recipient'] ] ) : '',
-				'weight'         => $weight,
-				'base_cost'      => $base_cost,
-				'cod_fee'        => $cod_fee,
-				'extra_services' => $extra_services,
-				'total_cost'     => $total_cost,
-				'invoice_date'   => isset( $cols[ $col_map['invoice_date'] ] ) ? trim( $cols[ $col_map['invoice_date'] ] ) : '',
-				'delivery_date'  => isset( $cols[ $col_map['delivery_date'] ] ) ? trim( $cols[ $col_map['delivery_date'] ] ) : '',
+				'row_num'             => $i + 1,
+				'series'              => $series_val,
+				'invoice_no'          => $invoice_no_val,
+				'full_invoice'        => $full_invoice,
+				'voucher'             => $voucher_val,
+				'order_ref'           => $order_ref_raw,
+				'ship_date'           => isset( $cols[ $col_map['ship_date'] ] ) ? trim( $cols[ $col_map['ship_date'] ] ) : '',
+				'destination'         => isset( $cols[ $col_map['destination'] ] ) ? trim( $cols[ $col_map['destination'] ] ) : '',
+				'recipient'           => isset( $cols[ $col_map['recipient'] ] ) ? trim( $cols[ $col_map['recipient'] ] ) : '',
+				'weight'              => $weight,
+				'base_cost'           => $base_cost,
+				'cod_fee'             => $cod_fee,
+				'extra_services'      => $extra_services,
+				'subtotal_cost'       => $subtotal_cost,
+				'fuel_surcharge_rate' => $fuel_rate,
+				'fuel_surcharge_cost' => $fuel_cost,
+				'total_cost'          => $total_cost,
+				'invoice_date'        => isset( $cols[ $col_map['invoice_date'] ] ) ? trim( $cols[ $col_map['invoice_date'] ] ) : '',
+				'delivery_date'       => isset( $cols[ $col_map['delivery_date'] ] ) ? trim( $cols[ $col_map['delivery_date'] ] ) : '',
 			);
 		}
 
 		return $records;
+	}
+
+	/**
+	 * Calculates the net amount charged to the client for shipping and COD fee,
+	 * taking into account refunds.
+	 *
+	 * When an order is refunded, or shipping charge was refunded, all money paid
+	 * to the courier service is treated as a pure loss (client charge = 0 €).
+	 *
+	 * @param WC_Order|null $order WooCommerce Order.
+	 * @return array Array with client_shipping_net, client_cod_fee, client_total_charged, is_refunded.
+	 */
+	public static function calculate_order_client_charged( $order ): array {
+		if ( ! $order ) {
+			return array(
+				'client_shipping_net'  => 0.0,
+				'client_cod_fee'       => 0.0,
+				'client_total_charged' => 0.0,
+				'is_refunded'          => false,
+			);
+		}
+
+		$is_refunded_order = ( 'refunded' === $order->get_status() || ( (float) $order->get_total_refunded() > 0 && (float) $order->get_total_refunded() >= (float) $order->get_total() ) );
+		$shipping_refunded = (float) $order->get_total_shipping_refunded();
+		$orig_shipping     = (float) $order->get_shipping_total();
+
+		if ( $is_refunded_order ) {
+			return array(
+				'client_shipping_net'  => 0.0,
+				'client_cod_fee'       => 0.0,
+				'client_total_charged' => 0.0,
+				'is_refunded'          => true,
+			);
+		}
+
+		if ( $shipping_refunded > 0 ) {
+			$client_shipping_net  = max( 0.0, $orig_shipping - $shipping_refunded );
+			$is_shipping_refunded = ( $client_shipping_net <= 0 );
+		} else {
+			$client_shipping_net  = $orig_shipping;
+			$is_shipping_refunded = false;
+		}
+
+		$client_cod_fee = 0.0;
+		foreach ( $order->get_fees() as $item_id => $fee ) {
+			$fee_name = mb_strtolower( $fee->get_name(), 'UTF-8' );
+			if ( strpos( $fee_name, 'αντικαταβολ' ) !== false || strpos( $fee_name, 'cod' ) !== false ) {
+				$fee_total    = (float) $fee->get_total();
+				$fee_refunded = method_exists( $order, 'get_total_refunded_for_item' ) ? (float) $order->get_total_refunded_for_item( $item_id, 'fee' ) : 0.0;
+				$client_cod_fee += max( 0.0, $fee_total - $fee_refunded );
+			}
+		}
+
+		$client_total_charged = $client_shipping_net + $client_cod_fee;
+
+		return array(
+			'client_shipping_net'  => $client_shipping_net,
+			'client_cod_fee'       => $client_cod_fee,
+			'client_total_charged' => $client_total_charged,
+			'is_refunded'          => ( $is_shipping_refunded && $client_total_charged <= 0 ),
+		);
 	}
 
 	/**
@@ -268,21 +381,12 @@ class GT_Invoice_Importer {
 				$rec['client_cod_fee']       = 0.0;
 				$rec['client_total_charged'] = 0.0;
 				$rec['difference']           = 0.0;
+				$rec['is_refunded']          = false;
 				$rec['status_code']          = 'not_found';
 				$rec['status_label']         = __( 'Δεν βρέθηκε παραγγελία', 'create-geniki-taxydromiki-vouchers-for-woo-v3' );
 			} else {
-				$client_shipping_net = (float) $order->get_shipping_total();
-
-				// Check if client was charged a COD fee
-				$client_cod_fee = 0.0;
-				foreach ( $order->get_fees() as $fee ) {
-					$fee_name = mb_strtolower( $fee->get_name(), 'UTF-8' );
-					if ( strpos( $fee_name, 'αντικαταβολ' ) !== false || strpos( $fee_name, 'cod' ) !== false ) {
-						$client_cod_fee += (float) $fee->get_total();
-					}
-				}
-
-				$client_total_charged = $client_shipping_net + $client_cod_fee;
+				$client_finances      = self::calculate_order_client_charged( $order );
+				$client_total_charged = $client_finances['client_total_charged'];
 				$courier_cost         = (float) $rec['total_cost'];
 				$difference           = $client_total_charged - $courier_cost;
 
@@ -290,13 +394,15 @@ class GT_Invoice_Importer {
 
 				$rec['order_id']             = $order_id;
 				$rec['order_number']         = $order->get_order_number();
-				$rec['client_shipping_net']  = $client_shipping_net;
-				$rec['client_cod_fee']       = $client_cod_fee;
+				$rec['order_status']         = $order->get_status();
+				$rec['is_refunded']          = $client_finances['is_refunded'];
+				$rec['client_shipping_net']  = $client_finances['client_shipping_net'];
+				$rec['client_cod_fee']       = $client_finances['client_cod_fee'];
 				$rec['client_total_charged'] = $client_total_charged;
 				$rec['difference']           = $difference;
 				$rec['is_profit']            = ( $difference >= 0 );
 
-				if ( '' !== $already_cost && (float) $already_cost === $courier_cost ) {
+				if ( '' !== $already_cost && abs( (float) $already_cost - $courier_cost ) < 0.001 ) {
 					$rec['status_code']  = 'already_imported';
 					$rec['status_label'] = __( 'Έχει ήδη καταχωρηθεί', 'create-geniki-taxydromiki-vouchers-for-woo-v3' );
 				} else {
@@ -327,6 +433,9 @@ class GT_Invoice_Importer {
 
 		$courier_cost   = (float) $record['total_cost'];
 		$base_cost      = (float) $record['base_cost'];
+		$subtotal_cost  = isset( $record['subtotal_cost'] ) ? (float) $record['subtotal_cost'] : $courier_cost;
+		$fuel_rate      = isset( $record['fuel_surcharge_rate'] ) ? (float) $record['fuel_surcharge_rate'] : 0.0;
+		$fuel_cost      = isset( $record['fuel_surcharge_cost'] ) ? (float) $record['fuel_surcharge_cost'] : 0.0;
 		$cod_fee        = (float) $record['cod_fee'];
 		$invoice_no     = ! empty( $record['full_invoice'] ) ? sanitize_text_field( $record['full_invoice'] ) : ( ! empty( $record['invoice_no'] ) ? sanitize_text_field( $record['invoice_no'] ) : '' );
 		$invoice_date   = ! empty( $record['invoice_date'] ) ? sanitize_text_field( $record['invoice_date'] ) : '';
@@ -338,6 +447,9 @@ class GT_Invoice_Importer {
 		// Update Order Meta
 		$order->update_meta_data( 'gt_courier_shipping_cost', $courier_cost );
 		$order->update_meta_data( 'gt_courier_base_cost', $base_cost );
+		$order->update_meta_data( 'gt_courier_subtotal_cost', $subtotal_cost );
+		$order->update_meta_data( 'gt_courier_fuel_surcharge_rate', $fuel_rate );
+		$order->update_meta_data( 'gt_courier_fuel_surcharge_cost', $fuel_cost );
 		$order->update_meta_data( 'gt_courier_cod_fee', $cod_fee );
 		$order->update_meta_data( 'gt_courier_has_cod', $has_cod ? 'yes' : 'no' );
 		$order->update_meta_data( 'gt_courier_invoice_no', $invoice_no );
@@ -350,18 +462,12 @@ class GT_Invoice_Importer {
 			$order->update_meta_data( 'gt_courier_extra_services', $extra_services );
 		}
 
-		// Calculate client comparison
-		$client_shipping_net = (float) $order->get_shipping_total();
-		$client_cod_fee = 0.0;
-		foreach ( $order->get_fees() as $fee ) {
-			$fee_name = mb_strtolower( $fee->get_name(), 'UTF-8' );
-			if ( strpos( $fee_name, 'αντικαταβολ' ) !== false || strpos( $fee_name, 'cod' ) !== false ) {
-				$client_cod_fee += (float) $fee->get_total();
-			}
-		}
-		$client_total = $client_shipping_net + $client_cod_fee;
-		$diff         = $client_total - $courier_cost;
-		$diff_sign    = $diff >= 0 ? '+' : '';
+		// Calculate client comparison taking into account refunds
+		$client_finances = self::calculate_order_client_charged( $order );
+		$client_total    = $client_finances['client_total_charged'];
+		$is_refunded     = $client_finances['is_refunded'];
+		$diff            = $client_total - $courier_cost;
+		$diff_sign       = $diff >= 0 ? '+' : '';
 
 		// Build friendly extras string (only show separate cost when amount > 0, e.g. ZB: +2,30 €)
 		$extras_str_arr = array();
@@ -376,15 +482,31 @@ class GT_Invoice_Importer {
 		}
 		$extras_text = ! empty( $extras_str_arr ) ? implode( ', ', $extras_str_arr ) : '-';
 
+		// Build breakdown text for note
+		$breakdown_parts = array();
+		/* translators: %s: base cost */
+		$breakdown_parts[] = sprintf( __( 'Αξία Μεταφ.: %s €', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ), number_format( $base_cost, 2, ',', '.' ) );
+		if ( ! empty( $extras_text ) && '-' !== $extras_text ) {
+			/* translators: %s: extras list */
+			$breakdown_parts[] = sprintf( __( 'Πρόσθετες Υπηρεσίες: %s', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ), $extras_text );
+		}
+		if ( $fuel_rate > 0 ) {
+			/* translators: 1: fuel rate percentage, 2: fuel surcharge cost */
+			$breakdown_parts[] = sprintf( __( 'Επίναυλος (%1$s%%): +%2$s €', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ), number_format( $fuel_rate, 2, ',', '.' ), number_format( $fuel_cost, 2, ',', '.' ) );
+		}
+		$breakdown_text = implode( ', ', $breakdown_parts );
+
+		$refund_note_suffix = $is_refunded ? __( ' [Επιστροφή Παραγγελίας/Μεταφορικών - Πλήρης Ζημία]', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ) : '';
+
 		$note = sprintf(
-			/* translators: 1: invoice no, 2: courier cost, 3: client total, 4: difference, 5: base, 6: extras */
-			__( 'Γενική Ταχυδρομική - Κόστος Τιμολογίου (%1$s): %2$s € | Χρέωση Πελάτη: %3$s € | Διαφορά: %4$s € (Αξία Μεταφ.: %5$s €, Πρόσθετες Υπηρεσίες: %6$s).', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ),
+			/* translators: 1: invoice no, 2: courier cost, 3: client total, 4: difference, 5: breakdown, 6: refund notice */
+			__( 'Γενική Ταχυδρομική - Κόστος Τιμολογίου (%1$s): %2$s € | Χρέωση Πελάτη: %3$s €%6$s | Διαφορά: %4$s € (%5$s).', 'create-geniki-taxydromiki-vouchers-for-woo-v3' ),
 			$invoice_no ? $invoice_no : '-',
 			number_format( $courier_cost, 2, ',', '.' ),
 			number_format( $client_total, 2, ',', '.' ),
 			$diff_sign . number_format( $diff, 2, ',', '.' ),
-			number_format( $base_cost, 2, ',', '.' ),
-			$extras_text
+			$breakdown_text,
+			$refund_note_suffix
 		);
 
 		$order->add_order_note( $note, false );
